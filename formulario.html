@@ -1026,10 +1026,10 @@ header{background:var(--az);color:#fff;position:sticky;top:0;z-index:100;box-sha
       <input type="text" id="centroMedico" placeholder="Ej: Hospital Paroissien">
       <div class="h">Lugar al que se trasladará al/la estudiante ante una urgencia.</div>
     </div>
-    <div class="c"><label>Edad — Responsable 1</label><input type="text" id="r1edad" inputmode="numeric" maxlength="3" placeholder="Años"></div>
-    <div class="c"><label>Teléfono laboral — Responsable 1</label><input type="tel" id="r1telLaboral" placeholder="Código de área + número"></div>
-    <div class="c"><label>Edad — Responsable 2</label><input type="text" id="r2edad" inputmode="numeric" maxlength="3" placeholder="Años"></div>
-    <div class="c"><label>Teléfono laboral — Responsable 2</label><input type="tel" id="r2telLaboral" placeholder="Código de área + número"></div>
+    <div class="c"><label>Edad — <span class="lblR1">Responsable 1</span></label><input type="text" id="r1edad" inputmode="numeric" maxlength="3" placeholder="Años"></div>
+    <div class="c"><label>Teléfono laboral — <span class="lblR1">Responsable 1</span></label><input type="tel" id="r1telLaboral" placeholder="Código de área + número"></div>
+    <div class="c"><label>Edad — <span class="lblR2">Responsable 2</span></label><input type="text" id="r2edad" inputmode="numeric" maxlength="3" placeholder="Años"></div>
+    <div class="c"><label>Teléfono laboral — <span class="lblR2">Responsable 2</span></label><input type="tel" id="r2telLaboral" placeholder="Código de área + número"></div>
   </div>
   <p style="font-size:.8rem;color:#555;margin:18px 0 4px"><strong>Personas autorizadas a retirar al/la estudiante</strong> (hasta 5). Se las llamará si no es posible comunicarse con los/las responsables.</p>
   <div class="g g2">
@@ -1277,6 +1277,21 @@ const chk = name => [...document.querySelectorAll(`input[name="${name}"]:checked
 const rad = name => document.querySelector(`input[name="${name}"]:checked`)?.value||'';
 const grid = (prefix, conds) => Object.fromEntries(conds.map((c,i) => [c, rad(`${prefix}_${i}`)]));
 const algGrid = () => Object.fromEntries(TIPOS_ALERGIA.map((a,i) => [a, { padece: rad(`alg_${i}`), internacion: rad(`algInt_${i}`) }]));
+
+// Etiquetas de la sección 9: muestran a quién se refiere cada dato (nombre y vínculo cargados arriba)
+function etiquetaResp(n) {
+  const nom = [v(`r${n}nombre`), v(`r${n}apellido`)].filter(Boolean).join(' ');
+  const vin = v(`r${n}vinculo`);
+  if (!nom) return `Responsable ${n}`;
+  return vin ? `${nom} (${vin})` : nom;
+}
+function actualizarEtiquetasResp() {
+  [1,2].forEach(n => document.querySelectorAll('.lblR'+n).forEach(el => el.textContent = etiquetaResp(n)));
+}
+['r1vinculo','r1nombre','r1apellido','r2vinculo','r2nombre','r2apellido'].forEach(id => {
+  const el = document.getElementById(id);
+  if (el) { el.addEventListener('input', actualizarEtiquetasResp); el.addEventListener('change', actualizarEtiquetasResp); }
+});
 
 function showToast(msg) {
   const t=document.getElementById('toast'); t.textContent=msg; t.classList.add('show');
@@ -1624,6 +1639,8 @@ document.getElementById('btnCargarDni').addEventListener('click', async () => {
           set(`aut_nombre_${i}`, a.nombre); set(`aut_dni_${i}`, a.dni);
           set(`aut_parentesco_${i}`, a.parentesco); set(`aut_telefono_${i}`, a.telefono);
         });
+
+        actualizarEtiquetasResp();
 
         // Modo edición: se conserva el ID, los datos que forman la clave quedan bloqueados
         idEdicion = idBuscado; claveEdicion = claveE;
