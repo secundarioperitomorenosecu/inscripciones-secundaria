@@ -1009,6 +1009,55 @@ header{background:var(--az);color:#fff;position:sticky;top:0;z-index:100;box-sha
 </div>
 </div>
 
+<!-- ═══════════════════════════════════════════════════════════
+     9. DATOS PARA LA FICHA DEL ALUMNO/A
+═══════════════════════════════════════════════════════════ -->
+<div class="sec">
+<div class="sh"><div class="sn">9</div><h3>Datos para la Ficha del/la Alumno/a <span style="font-size:.8rem;font-weight:300;opacity:.7">(opcional)</span></h3></div>
+<div class="sb">
+  <p style="font-size:.8rem;color:#777;margin-bottom:14px">Estos datos completan la <strong>Ficha de datos del alumno/a</strong> que se descarga junto con la solicitud. Si algo no lo tenés a mano, podés completarlo a mano en la ficha impresa.</p>
+  <div class="g g2">
+    <div class="c full">
+      <label>Centro médico de derivación</label>
+      <input type="text" id="centroMedico" placeholder="Ej: Hospital Paroissien">
+      <div class="h">Lugar al que se trasladará al/la estudiante ante una urgencia.</div>
+    </div>
+    <div class="c"><label>Edad — Responsable 1</label><input type="text" id="r1edad" inputmode="numeric" maxlength="3" placeholder="Años"></div>
+    <div class="c"><label>Teléfono laboral — Responsable 1</label><input type="tel" id="r1telLaboral" placeholder="Código de área + número"></div>
+    <div class="c"><label>Edad — Responsable 2</label><input type="text" id="r2edad" inputmode="numeric" maxlength="3" placeholder="Años"></div>
+    <div class="c"><label>Teléfono laboral — Responsable 2</label><input type="tel" id="r2telLaboral" placeholder="Código de área + número"></div>
+  </div>
+  <p style="font-size:.8rem;color:#555;margin:18px 0 4px"><strong>Personas autorizadas a retirar al/la estudiante</strong> (hasta 5). Se las llamará si no es posible comunicarse con los/las responsables.</p>
+  <div class="g g2">
+    <div class="c full" style="margin-top:4px"><label style="color:#555">Persona autorizada 1</label></div>
+    <div class="c"><label>Nombre y apellido</label><input type="text" id="aut_nombre_0" placeholder="Nombre y apellido"></div>
+    <div class="c"><label>DNI</label><input type="text" id="aut_dni_0" inputmode="numeric" placeholder="Sin puntos"></div>
+    <div class="c"><label>Parentesco</label><input type="text" id="aut_parentesco_0" placeholder="Ej: Abuela, Tío, Vecino"></div>
+    <div class="c"><label>Teléfono</label><input type="tel" id="aut_telefono_0" placeholder="Código de área + número"></div>
+    <div class="c full" style="margin-top:10px"><label style="color:#555">Persona autorizada 2</label></div>
+    <div class="c"><label>Nombre y apellido</label><input type="text" id="aut_nombre_1" placeholder="Nombre y apellido"></div>
+    <div class="c"><label>DNI</label><input type="text" id="aut_dni_1" inputmode="numeric" placeholder="Sin puntos"></div>
+    <div class="c"><label>Parentesco</label><input type="text" id="aut_parentesco_1" placeholder="Ej: Abuela, Tío, Vecino"></div>
+    <div class="c"><label>Teléfono</label><input type="tel" id="aut_telefono_1" placeholder="Código de área + número"></div>
+    <div class="c full" style="margin-top:10px"><label style="color:#555">Persona autorizada 3</label></div>
+    <div class="c"><label>Nombre y apellido</label><input type="text" id="aut_nombre_2" placeholder="Nombre y apellido"></div>
+    <div class="c"><label>DNI</label><input type="text" id="aut_dni_2" inputmode="numeric" placeholder="Sin puntos"></div>
+    <div class="c"><label>Parentesco</label><input type="text" id="aut_parentesco_2" placeholder="Ej: Abuela, Tío, Vecino"></div>
+    <div class="c"><label>Teléfono</label><input type="tel" id="aut_telefono_2" placeholder="Código de área + número"></div>
+    <div class="c full" style="margin-top:10px"><label style="color:#555">Persona autorizada 4</label></div>
+    <div class="c"><label>Nombre y apellido</label><input type="text" id="aut_nombre_3" placeholder="Nombre y apellido"></div>
+    <div class="c"><label>DNI</label><input type="text" id="aut_dni_3" inputmode="numeric" placeholder="Sin puntos"></div>
+    <div class="c"><label>Parentesco</label><input type="text" id="aut_parentesco_3" placeholder="Ej: Abuela, Tío, Vecino"></div>
+    <div class="c"><label>Teléfono</label><input type="tel" id="aut_telefono_3" placeholder="Código de área + número"></div>
+    <div class="c full" style="margin-top:10px"><label style="color:#555">Persona autorizada 5</label></div>
+    <div class="c"><label>Nombre y apellido</label><input type="text" id="aut_nombre_4" placeholder="Nombre y apellido"></div>
+    <div class="c"><label>DNI</label><input type="text" id="aut_dni_4" inputmode="numeric" placeholder="Sin puntos"></div>
+    <div class="c"><label>Parentesco</label><input type="text" id="aut_parentesco_4" placeholder="Ej: Abuela, Tío, Vecino"></div>
+    <div class="c"><label>Teléfono</label><input type="tel" id="aut_telefono_4" placeholder="Código de área + número"></div>
+  </div>
+</div>
+</div>
+
 <button type="submit" class="benv" id="btnEnv">
   <span id="btnTxt">📨 Enviar Solicitud de Inscripción</span>
 </button>
@@ -1023,9 +1072,9 @@ header{background:var(--az);color:#fff;position:sticky;top:0;z-index:100;box-sha
   <a id="linkPDF" href="#" target="_blank"
     style="display:inline-block;margin-top:16px;background:#1a3a6b;color:#fff;
     padding:12px 24px;border-radius:8px;text-decoration:none;font-size:.95rem;font-weight:600;">
-    📄 Descargar mi formulario
+    📄 Descargar mi formulario y ficha de datos
   </a>
-  <p style="font-size:.8rem;color:#666;margin-top:8px;">¡Listo! Solo falta imprimirlo y firmarlo.</p>
+  <p style="font-size:.8rem;color:#666;margin-top:8px;">El archivo incluye la planilla de inscripción y la ficha de datos del/la alumno/a. Imprimilo y firmá donde corresponda.</p>
 </div>
 </div>
 <div class="tst" id="toast"></div>
@@ -1302,6 +1351,14 @@ document.getElementById('f').addEventListener('submit', async e => {
       restApellido: v('restApellido'), restNombre: v('restNombre'),
       restTipoDoc: v('restTipoDoc'), restNroDoc: v('restNroDoc'),
       restDescripcion: v('restDescripcion'),
+      // ── FICHA DE DATOS DEL ALUMNO ──
+      centroMedico: v('centroMedico'),
+      r1edad: v('r1edad'), r1telLaboral: v('r1telLaboral'),
+      r2edad: v('r2edad'), r2telLaboral: v('r2telLaboral'),
+      autorizados: [0,1,2,3,4].map(i => ({
+        nombre: v(`aut_nombre_${i}`), dni: v(`aut_dni_${i}`),
+        parentesco: v(`aut_parentesco_${i}`), telefono: v(`aut_telefono_${i}`)
+      })).filter(a => a.nombre || a.dni || a.parentesco || a.telefono),
       // ── META ──
       timestamp: serverTimestamp(), estado: 'pendiente',
       cicloLectivo: new Date().getFullYear().toString()
@@ -1511,6 +1568,15 @@ document.getElementById('btnCargarDni').addEventListener('click', async () => {
         set('restApellido', data.restApellido); set('restNombre', data.restNombre);
         set('restTipoDoc', data.restTipoDoc); set('restNroDoc', data.restNroDoc);
         set('restDescripcion', data.restDescripcion);
+
+        // ── FICHA DE DATOS DEL ALUMNO ─────────────────────────────
+        set('centroMedico', data.centroMedico);
+        set('r1edad', data.r1edad); set('r1telLaboral', data.r1telLaboral);
+        set('r2edad', data.r2edad); set('r2telLaboral', data.r2telLaboral);
+        (Array.isArray(data.autorizados) ? data.autorizados : []).slice(0,5).forEach((a,i) => {
+          set(`aut_nombre_${i}`, a.nombre); set(`aut_dni_${i}`, a.dni);
+          set(`aut_parentesco_${i}`, a.parentesco); set(`aut_telefono_${i}`, a.telefono);
+        });
 
         // Scroll al formulario y mostrar aviso
         document.getElementById('bloqueEditar').style.borderLeftColor = '#1a7a4a';
