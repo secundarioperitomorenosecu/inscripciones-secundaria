@@ -109,10 +109,14 @@ header{background:var(--az);color:#fff;position:sticky;top:0;z-index:100;box-sha
   <div class="ii">✏️</div>
   <div style="width:100%">
     <h2>¿Ya enviaste el formulario y querés modificarlo?</h2>
-    <p style="margin-bottom:10px;">Ingresá el DNI del/la estudiante para cargar los datos y editarlos.</p>
-    <div style="display:flex;gap:10px;align-items:center;">
-      <input type="text" id="dniEditar" placeholder="DNI sin puntos (ej: 44123456)"
-        style="border:1.5px solid #d0d7e6;border-radius:6px;padding:9px 11px;font-size:.88rem;flex:1;">
+    <p style="margin-bottom:10px;">Para cargar los datos y editarlos, ingresá el DNI y la fecha de nacimiento del/la estudiante, y la <strong>clave</strong> que elegiste al enviar el formulario.</p>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+      <input type="text" id="dniEditar" inputmode="numeric" placeholder="DNI sin puntos (ej: 44123456)"
+        style="border:1.5px solid #d0d7e6;border-radius:6px;padding:9px 11px;font-size:.88rem;flex:1;min-width:170px;">
+      <input type="date" id="fechaEditar" title="Fecha de nacimiento del/la estudiante"
+        style="border:1.5px solid #d0d7e6;border-radius:6px;padding:9px 11px;font-size:.88rem;flex:1;min-width:150px;">
+      <input type="text" id="claveEditar" maxlength="20" autocomplete="off" placeholder="Clave"
+        style="border:1.5px solid #d0d7e6;border-radius:6px;padding:9px 11px;font-size:.88rem;flex:1;min-width:120px;">
       <button type="button" id="btnCargarDni"
         style="background:#1a3a6b;color:#fff;border:none;border-radius:6px;padding:9px 18px;cursor:pointer;font-size:.88rem;white-space:nowrap;">
         Cargar datos
@@ -1058,6 +1062,19 @@ header{background:var(--az);color:#fff;position:sticky;top:0;z-index:100;box-sha
 </div>
 </div>
 
+<!-- ═══════════════════════════════════════════════════════════
+     10. CLAVE DE ACCESO
+═══════════════════════════════════════════════════════════ -->
+<div class="sec" id="secClave">
+<div class="sh"><div class="sn">10</div><h3>Clave para modificar el formulario más adelante</h3></div>
+<div class="sb">
+  <p style="font-size:.82rem;color:#555;margin-bottom:14px;line-height:1.6">Elegí una clave de 4 a 20 caracteres (letras y/o números). La vas a necesitar, junto con el DNI y la fecha de nacimiento del/la estudiante, si querés corregir los datos antes de que la escuela los procese. <strong>Anotala:</strong> la escuela no puede verla ni recuperarla. Si la olvidás, comunicate con la escuela.</p>
+  <div class="g g2">
+    <div class="c"><label>Clave <span class="r">*</span></label><input type="text" id="claveAcceso" maxlength="20" autocomplete="off" placeholder="Ej: luna2027"></div>
+  </div>
+</div>
+</div>
+
 <button type="submit" class="benv" id="btnEnv">
   <span id="btnTxt">📨 Enviar Solicitud de Inscripción</span>
 </button>
@@ -1068,7 +1085,8 @@ header{background:var(--az);color:#fff;position:sticky;top:0;z-index:100;box-sha
   <h2>¡Solicitud enviada!</h2>
   <p>Los datos fueron registrados correctamente.<br>La escuela se comunicará con ustedes.<br><br>
   <strong>N° de DNI registrado:</strong><span class="rn" id="refNum"></span><br><br>
-  <em style="font-size:.85rem;color:#555;">Recuerde que para editar este formulario deberá ingresar el documento del menor.</em></p>
+  <strong>Tu clave de acceso:</strong><span class="rn" id="claveMostrada"></span><br><br>
+  <em style="font-size:.85rem;color:#555;">Anotá esta clave: para modificar el formulario vas a necesitar el DNI y la fecha de nacimiento del menor, y esta clave.</em></p>
   <a id="linkPDF" href="#" target="_blank"
     style="display:inline-block;margin-top:16px;background:#1a3a6b;color:#fff;
     padding:12px 24px;border-radius:8px;text-decoration:none;font-size:.95rem;font-weight:600;">
@@ -1242,6 +1260,17 @@ const updProg = () => {
 };
 document.querySelectorAll('input,select,textarea').forEach(el => el.addEventListener('input', updProg));
 
+// ── ACCESO SEGURO A LA INSCRIPCIÓN ────────────────────
+// El ID del registro es un SHA-256 de DNI + fecha de nacimiento + clave de la familia.
+// Sin los tres datos no se puede abrir (ni adivinar) un registro, y la colección no se puede listar.
+let idEdicion = null, claveEdicion = '';
+const normDni = x => String(x||'').replace(/[^0-9A-Za-z]/g,'').toUpperCase();
+async function calcularIdInscripcion(dni, fechaNac, clave) {
+  const txt = ['inscripciones-pm', normDni(dni), String(fechaNac||'').trim(), String(clave||'').trim().toLowerCase()].join('|');
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(txt));
+  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2,'0')).join('');
+}
+
 // ── HELPERS ───────────────────────────────────────────
 const v   = id => (document.getElementById(id)?.value||'').trim();
 const chk = name => [...document.querySelectorAll(`input[name="${name}"]:checked`)].map(c=>c.value).join(', ');
@@ -1264,6 +1293,22 @@ document.getElementById('f').addEventListener('submit', async e => {
     else el?.classList.remove('err');
   });
   if (!ok) { showToast('⚠ Completá los campos obligatorios marcados en rojo'); return; }
+
+  // DNI (o documento extranjero) y clave: con ellos se arma el acceso seguro al registro
+  const dniClave = normDni(v('numeroDni') || v('nroDocExt'));
+  if (dniClave.length < 5) {
+    document.getElementById('numeroDni')?.classList.add('err');
+    showToast('⚠ Ingresá el N° de DNI (o de documento) del/la estudiante'); return;
+  }
+  if (!idEdicion) {
+    const cl = v('claveAcceso');
+    if (cl.length < 4) {
+      document.getElementById('claveAcceso').classList.add('err');
+      document.getElementById('claveAcceso').scrollIntoView({behavior:'smooth', block:'center'});
+      showToast('⚠ Elegí una clave de al menos 4 caracteres'); return;
+    }
+    document.getElementById('claveAcceso').classList.remove('err');
+  }
 
   const btn = document.getElementById('btnEnv');
   btn.disabled = true;
@@ -1364,26 +1409,25 @@ document.getElementById('f').addEventListener('submit', async e => {
       cicloLectivo: new Date().getFullYear().toString()
     };
 
-    // Buscar si ya existe un registro con este DNI
-    const snap = await getDocs(collection(db,'inscripciones'));
-    const existingDoc = snap.docs.find(d => d.data().numeroDni === datos.numeroDni);
-    let docRef;
-    if (existingDoc) {
-      if (existingDoc.data().estado === 'pendiente') {
-        await setDoc(doc(db,'inscripciones', existingDoc.id), datos);
-        docRef = existingDoc;
-      } else {
-        docRef = await addDoc(collection(db,'inscripciones'), datos);
-      }
-    } else {
-      docRef = await addDoc(collection(db,'inscripciones'), datos);
+    // ID seguro: hash de DNI + fecha de nacimiento + clave (o el mismo ID si se está editando)
+    const clave = idEdicion ? claveEdicion : v('claveAcceso');
+    const docId = idEdicion || await calcularIdInscripcion(dniClave, datos.fechaNac, clave);
+    const ref = doc(db, 'inscripciones', docId);
+    let previo = null;
+    try { const s0 = await getDoc(ref); if (s0.exists()) previo = s0.data(); } catch(e) {}
+    if (previo && previo.estado !== 'pendiente') {
+      showToast('⚠ Esta inscripción ya fue procesada por la escuela y no puede modificarse. Comunicate con la escuela.');
+      btn.disabled = false;
+      document.getElementById('btnTxt').textContent = '📨 Enviar Solicitud de Inscripción';
+      return;
     }
+    await setDoc(ref, datos);
     document.getElementById('f').style.display='none';
     document.getElementById('exito').style.display='block';
-    document.getElementById('refNum').textContent = datos.numeroDni;
+    document.getElementById('refNum').textContent = datos.numeroDni || v('nroDocExt');
+    document.getElementById('claveMostrada').textContent = clave;
     document.getElementById('pgr').style.width='100%';
     // Setear link de descarga del PDF
-    const docId = docRef.id || docRef;
     document.getElementById('linkPDF').href = `index.html?imprimir=${docId}`;
     window.scrollTo({top:0,behavior:'smooth'});
   } catch(err) {
@@ -1395,10 +1439,12 @@ document.getElementById('f').addEventListener('submit', async e => {
 });
 // ── CARGAR DATOS POR DNI PARA EDICIÓN ─────────────────────────
 document.getElementById('btnCargarDni').addEventListener('click', async () => {
-  const dni = document.getElementById('dniEditar').value.trim().replace(/\D/g,'');
+  const dni = normDni(document.getElementById('dniEditar').value);
+  const fechaE = document.getElementById('fechaEditar').value;
+  const claveE = document.getElementById('claveEditar').value.trim();
   const msg = document.getElementById('msgEditar');
-  if (!dni || dni.length < 7) {
-    msg.textContent = 'Ingresá un DNI válido.';
+  if (!dni || dni.length < 5 || !fechaE || claveE.length < 4) {
+    msg.textContent = 'Completá el DNI, la fecha de nacimiento y la clave.';
     msg.style.display = 'block';
     return;
   }
@@ -1407,10 +1453,11 @@ document.getElementById('btnCargarDni').addEventListener('click', async () => {
   document.getElementById('btnCargarDni').disabled = true;
 
   try {
-    const snap = await getDocs(collection(db,'inscripciones'));
-    const encontrado = snap.docs.find(d => d.data().numeroDni === dni);
+    const idBuscado = await calcularIdInscripcion(dni, fechaE, claveE);
+    const snap = await getDoc(doc(db, 'inscripciones', idBuscado));
+    const encontrado = snap.exists() ? snap : null;
     if (!encontrado) {
-      msg.textContent = 'No se encontró ninguna inscripción con ese DNI.';
+      msg.textContent = 'No encontramos una inscripción con esos datos. Revisá el DNI, la fecha de nacimiento y la clave. Si ya enviaste el formulario antes de que existiera la clave, comunicate con la escuela.';
       msg.style.display = 'block';
     } else {
       const data = encontrado.data();
@@ -1578,11 +1625,21 @@ document.getElementById('btnCargarDni').addEventListener('click', async () => {
           set(`aut_parentesco_${i}`, a.parentesco); set(`aut_telefono_${i}`, a.telefono);
         });
 
+        // Modo edición: se conserva el ID, los datos que forman la clave quedan bloqueados
+        idEdicion = idBuscado; claveEdicion = claveE;
+        ['numeroDni','nroDocExt','fechaNac'].forEach(i => {
+          const el = document.getElementById(i);
+          if (el) { el.disabled = true; el.style.background = '#f0f0f0'; el.title = 'Para corregir este dato comunicate con la escuela'; }
+        });
+        document.getElementById('secClave').style.display = 'none';
+
         // Scroll al formulario y mostrar aviso
         document.getElementById('bloqueEditar').style.borderLeftColor = '#1a7a4a';
         document.getElementById('bloqueEditar').querySelector('h2').textContent = '✅ Datos cargados — modificá lo que necesites y volvé a enviar';
         document.getElementById('bloqueEditar').querySelector('p').textContent = '';
         document.getElementById('dniEditar').disabled = true;
+        document.getElementById('fechaEditar').disabled = true;
+        document.getElementById('claveEditar').disabled = true;
         document.getElementById('btnCargarDni').style.display = 'none';
         document.getElementById('f').scrollIntoView({behavior:'smooth'});
       }
