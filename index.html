@@ -485,6 +485,10 @@ document.getElementById('btnExcelExport').addEventListener('click', async () => 
     ['R2 Convive','r2convive'],['R2 Actividad','r2actividad'],
     ['R2 Calle','r2calle'],['R2 Número','r2numero'],
     ['R2 Provincia','r2provincia'],['R2 Distrito','r2distrito'],['R2 Localidad','r2localidad'],
+    ['Centro médico derivación','centroMedico'],
+    ['R1 Edad','r1edad'],['R1 Tel. laboral','r1telLaboral'],
+    ['R2 Edad','r2edad'],['R2 Tel. laboral','r2telLaboral'],
+    ['Autorizados a retirar','_autorizados'],
     ['Restricción Apellido','restApellido'],['Restricción Nombre','restNombre'],
     ['Restricción Descripción','restDescripcion'],
     ['Estado','estado'],['Fecha envío','_fecha'],
@@ -495,7 +499,11 @@ document.getElementById('btnExcelExport').addEventListener('click', async () => 
     const fecha = i.timestamp ? new Date(i.timestamp.seconds*1000).toLocaleDateString('es-AR') : '';
     const row = {};
     cols.forEach(([h, k]) => {
-      row[h] = k === '_fecha' ? fecha : String(i[k] ?? '');
+      if (k === '_fecha') row[h] = fecha;
+      else if (k === '_autorizados') {
+        row[h] = (Array.isArray(i.autorizados) ? i.autorizados : [])
+          .map(a => `${a.nombre || ''} (${[a.parentesco, a.dni, a.telefono].filter(Boolean).join(', ')})`).join(' | ');
+      } else row[h] = String(i[k] ?? '');
     });
     return row;
   });
@@ -969,6 +977,191 @@ function buildFieldValues(ins) {
   return fv;
 }
 
+// ── FICHA DE DATOS DEL ALUMNO ─────────────────────────────────
+// PDF plantilla (debe estar en la misma carpeta que index.html).
+// Si el año que viene cambia el archivo, solo hay que actualizar este nombre.
+const FICHA_PDF = 'FICHA_DATOS_DEL_ALUMNO_2027_SECUNDARIO.pdf';
+
+async function loadFichaPDF() {
+  const base = window.location.href.replace(/\/[^\/]*$/, '/');
+  const res = await fetch(base + FICHA_PDF);
+  if (!res.ok) throw new Error('No se pudo cargar la ficha de datos (' + FICHA_PDF + ')');
+  return await res.arrayBuffer();
+}
+
+// Ciclo lectivo a imprimir en la ficha: el ciclo activo del panel; si no se puede leer, el del registro.
+async function cicloParaFicha(ins) {
+  try {
+    const s = await getDoc(CONFIG_DOC);
+    if (s.exists() && s.data().ciclo) return String(s.data().ciclo);
+  } catch (e) { /* uso el fallback */ }
+  return String(ins.cicloLectivo || new Date().getFullYear());
+}
+
+// Deja solo caracteres que Helvetica (WinAnsi) puede dibujar; evita errores al aplanar el PDF.
+function fichaSafe(s) {
+  return String(s == null ? '' : s)
+    .replace(/[\u2018\u2019\u00B4]/g, "'")
+    .replace(/[\u201C\u201D]/g, '"')
+    .replace(/[\u2013\u2014]/g, '-')
+    .replace(/[^\x20-\x7E\xA0-\xFF]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function fichaFecha(iso) {              // "2012-03-25" -> "25/03/2012"
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ''));
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : String(iso || '');
+}
+
+function fichaEdad(iso) {               // edad en años cumplidos a hoy
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ''));
+  if (!m) return '';
+  const hoy = new Date();
+  let e = hoy.getFullYear() - +m[1];
+  if (hoy.getMonth() + 1 < +m[2] || (hoy.getMonth() + 1 === +m[2] && hoy.getDate() < +m[3])) e--;
+  return e >= 0 && e < 100 ? String(e) : '';
+}
+
+function fichaTel(cod, num) {
+  return [cod, num].map(x => String(x || '').trim()).filter(Boolean).join(' ');
+}
+
+function fichaDomicilio(calle, numero, piso, torre, depto) {
+  const p = [String(calle || '').trim(), String(numero || '').trim()].filter(Boolean).join(' ');
+  const x = [];
+  if (piso)  x.push('Piso ' + String(piso).trim());
+  if (torre) x.push('Torre ' + String(torre).trim());
+  if (depto) x.push('Dto ' + String(depto).trim());
+  return [p, ...x].filter(Boolean).join(', ');
+}
+
+// Devuelve { textos: {nombreCampoPDF: valor}, edad }
+function buildFichaValues(ins, ciclo) {
+  const t = v => (v == null ? '' : String(v)).trim();
+  const T = {};
+  const nombreAlumno = [t(ins.nombre), t(ins.apellido)].filter(Boolean).join(' ');
+  const curso = ins.anio ? `${t(ins.anio)}\u00B0 a\u00F1o` : '';
+
+  // Encabezado
+  T['CURSO'] = curso;
+  T['Text14'] = String(ciclo || '').slice(-2);
+
+  // Alumno/a
+  T['Text1'] = nombreAlumno;
+  T['DNI N'] = t(ins.numeroDni);
+  T['Nacionalidad'] = t(ins.nacionalidad);
+  T['Fecha de nacimiento'] = fichaFecha(ins.fechaNac);
+  let lugar = '';
+  if (t(ins.lugarNac) === 'Extranjero') {
+    lugar = 'Extranjero' + (t(ins.nacionalidad) ? ' (' + t(ins.nacionalidad) + ')' : '');
+  } else {
+    lugar = [t(ins.localidadNac), t(ins.distritoNac) !== t(ins.localidadNac) ? t(ins.distritoNac) : '', t(ins.provinciaNac)]
+      .filter(Boolean).join(', ');
+  }
+  T['Text15'] = lugar;
+  const domAlu = fichaDomicilio(ins.calle, ins.numero, ins.piso, ins.torre, ins.depto);
+  T['Domicilio'] = domAlu;
+  T['Localidad'] = t(ins.localidad);
+  const cel = fichaTel(ins.celularCod, ins.celular), fijo = fichaTel(ins.telFijoCod, ins.telFijo);
+  T['Teléfonos'] = [cel && 'Cel: ' + cel, fijo && 'Fijo: ' + fijo].filter(Boolean).join('  /  ');
+  const mail = t(ins.r1email) || t(ins.r2email);
+  T['Mailcorreo electrónico obligatorio'] = mail;
+  T['CORREO ELECTRONICO MAIL'] = mail;
+
+  // Salud
+  T['Text2'] = t(ins.obraSocial) === 'SI' ? t(ins.nombreObraSocial) : (t(ins.obraSocial) === 'NO' ? 'No posee' : '');
+  T['Text3'] = t(ins.obraSocial) === 'SI' ? t(ins.nroAfiliado) : '';
+  T['Text12'] = t(ins.centroMedico);
+
+  // Responsables -> casilleros Padre / Madre (según vínculo)
+  const resp = p => {
+    const nom = [t(ins[p + 'nombre']), t(ins[p + 'apellido'])].filter(Boolean).join(' ');
+    if (!nom) return null;
+    const propio = t(ins[p + 'convive']) === 'NO' && t(ins[p + 'calle']);
+    return {
+      vinculo: t(ins[p + 'vinculo']), nombre: nom,
+      dni: t(ins[p + 'dni']), nac: t(ins[p + 'nac']), edad: t(ins[p + 'edad']),
+      ocup: t(ins[p + 'ocupacion']),
+      dom: propio ? fichaDomicilio(ins[p + 'calle'], ins[p + 'numero'], ins[p + 'piso'], ins[p + 'torre'], ins[p + 'depto']) : domAlu,
+      loc: propio ? t(ins[p + 'localidad']) : t(ins.localidad),
+      fijo: fichaTel(ins[p + 'telFijoCod'], ins[p + 'telFijo']),
+      cel: fichaTel(ins[p + 'celularCod'], ins[p + 'celular']),
+      lab: t(ins[p + 'telLaboral']),
+    };
+  };
+  let padre = null, madre = null;
+  const otros = [];
+  [resp('r1'), resp('r2')].filter(Boolean).forEach(r => {
+    if (r.vinculo === 'Padre' && !padre) padre = r;
+    else if (r.vinculo === 'Madre' && !madre) madre = r;
+    else otros.push(r);
+  });
+  otros.forEach(r => {                  // Tutor/a u otro vínculo: va al casillero libre, con el vínculo aclarado
+    if (r.vinculo) r.nombre += ` (${r.vinculo})`;
+    const pref = r.vinculo === 'Tutora' ? 'madre' : 'padre';
+    if (pref === 'padre') { if (!padre) padre = r; else if (!madre) madre = r; }
+    else                  { if (!madre) madre = r; else if (!padre) padre = r; }
+  });
+  const F = {
+    padre: ['Nombre y apellido del padre','DNI N_2','Nacionalidad_2','Edad','Ocupación','Domicilio_2','Localidad_2','Teléfono fijo','Teléfono celular','Teléfono laboral'],
+    madre: ['Nombre y apellido de la madre','Text4','Nacionalidad_3','Edad_2','Ocupación_2','Domicilio_3','Localidad_3','Teléfono fijo_2','Teléfono celular_2','Teléfono laboral 1'],
+  };
+  [['padre', padre], ['madre', madre]].forEach(([k, r]) => {
+    if (!r) return;
+    const n = F[k];
+    T[n[0]] = r.nombre; T[n[1]] = r.dni; T[n[2]] = r.nac; T[n[3]] = r.edad; T[n[4]] = r.ocup;
+    T[n[5]] = r.dom; T[n[6]] = r.loc; T[n[7]] = r.fijo; T[n[8]] = r.cel; T[n[9]] = r.lab;
+  });
+
+  // Personas autorizadas a retirar (hasta 5)
+  const NOM = ['Text5','Text6','Text7','Text8','Text9'];
+  (Array.isArray(ins.autorizados) ? ins.autorizados : []).slice(0, 5).forEach((a, i) => {
+    T[NOM[i]] = t(a.nombre);
+    T['DNI N' + (i + 1)] = t(a.dni);
+    T['PARENTESCO' + (i + 1)] = t(a.parentesco);
+    T['TELÉFONO' + (i + 1)] = t(a.telefono);
+  });
+
+  // Uso de imagen
+  T['AUTORIZO A MI HIJOA'] = nombreAlumno;
+  T['Text10'] = curso;
+  T['Text11'] = t(ins.turno);
+
+  return { textos: T, edad: fichaEdad(ins.fechaNac) };
+}
+
+// Completa y aplana la ficha. Devuelve un PDFDocument de 1 página listo para copiar al PDF final.
+async function generarFichaDoc(PDFLib, fichaBytes, ins, ciclo) {
+  const { PDFDocument, StandardFonts, rgb } = PDFLib;
+  const doc  = await PDFDocument.load(fichaBytes);
+  const form = doc.getForm();
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  const { textos, edad } = buildFichaValues(ins, ciclo);
+
+  for (const [name, raw] of Object.entries(textos)) {
+    const val = fichaSafe(raw);
+    if (!val) continue;
+    let field;
+    try { field = form.getTextField(name); } catch (e) { console.warn('Ficha: campo no encontrado', name); continue; }
+    // Achica la letra hasta que el texto entre en el casillero
+    const w = field.acroField.getWidgets()[0].getRectangle().width - 6;
+    let size = name === 'Text14' ? 12 : 9;   // el año del ciclo va más grande para alinear con el "20" impreso
+    while (size > 5 && font.widthOfTextAtSize(val, size) > w) size -= 0.5;
+    field.setText(val);
+    field.setFontSize(size);
+  }
+
+  form.flatten();
+
+  // "Edad" es un recuadro (no un campo de texto): se escribe encima
+  if (edad) {
+    const page = doc.getPages()[0];
+    page.drawText(edad, { x: 431, y: 847, size: 9, font, color: rgb(0, 0, 0) });
+  }
+  return doc;
+}
+
 window.generarPDF = async (id) => {
   const ins = inscripciones.find(i => i.id === id);
   if (!ins) return;
@@ -978,6 +1171,7 @@ window.generarPDF = async (id) => {
   if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner"></span>'; }
   if (modalBtn) { modalBtn.disabled = true; modalBtn.textContent = 'Generando...'; }
 
+  let fichaOk = false;
   try {
     const [PDFLib, templateBytes] = await Promise.all([loadPdfLib(), loadTemplatePDF()]);
     const { PDFDocument } = PDFLib;
@@ -1125,6 +1319,17 @@ window.generarPDF = async (id) => {
       }
     }
 
+    // Última página: ficha de datos del alumno/a (si falla, igual se descarga la planilla)
+    try {
+      const [fichaBytes, ciclo] = await Promise.all([loadFichaPDF(), cicloParaFicha(ins)]);
+      const fichaDoc = await generarFichaDoc(PDFLib, fichaBytes, ins, ciclo);
+      const [fichaPage] = await pdfDoc.copyPages(fichaDoc, [0]);
+      pdfDoc.addPage(fichaPage);
+      fichaOk = true;
+    } catch (eFicha) {
+      console.error('No se pudo agregar la ficha de datos:', eFicha);
+    }
+
     const pdfBytes = await pdfDoc.save();
     const blob = new Blob([pdfBytes], { type: 'application/pdf' });
     const url  = URL.createObjectURL(blob);
@@ -1133,10 +1338,13 @@ window.generarPDF = async (id) => {
     a.download = `inscripcion_${ins.apellido}_${ins.nombre}.pdf`.replace(/\s+/g,'_');
     a.click();
     URL.revokeObjectURL(url);
-    showToast('PDF descargado ✓', 'ok');
+    if (fichaOk) showToast('PDF descargado (inscripción + ficha de datos) ✓', 'ok');
+    else showToast('PDF descargado, pero SIN la ficha de datos (revisá que el archivo ' + FICHA_PDF + ' esté junto al index.html)', 'error');
+    return { ok: true, ficha: fichaOk };
   } catch(e) {
     console.error(e);
     showToast('Error al generar el PDF: ' + e.message, 'error');
+    return { ok: false, ficha: false };
   } finally {
     if (btn) { btn.disabled = false; btn.innerHTML = '⬇ PDF'; }
     if (modalBtn) { modalBtn.disabled = false; modalBtn.textContent = '⬇ Descargar PDF'; }
@@ -1157,6 +1365,7 @@ document.getElementById('btnDescargarTodos').addEventListener('click', async () 
 // ── TOAST ─────────────────────────────────────────────────────
 function showToast(msg, type='') {
   const t = document.getElementById('toast');
+  if (!t) return;   // en modo ?imprimir no existe el toast
   t.textContent = msg;
   t.className = 'toast show' + (type ? ' '+type : '');
   setTimeout(() => t.className = 'toast', 3000);
@@ -1215,9 +1424,19 @@ if (_autoImprimir) {
       const snap = await getDoc(fsDoc(db, 'inscripciones', _autoImprimir));
       if (snap.exists()) {
         inscripciones = [{ id: snap.id, ...snap.data() }];
-        try { await generarPDF(snap.id); } catch(e2) { /* ignorar errores de toast */ }
-        document.getElementById('autoMsg').textContent = '¡Listo!';
-        document.getElementById('autoSub').textContent = 'Descargamos tu formulario. Solo falta imprimirlo y firmarlo.';
+        let res = null;
+        try { res = await generarPDF(snap.id); } catch(e2) { console.error(e2); }
+        const msg = document.getElementById('autoMsg'), sub = document.getElementById('autoSub');
+        if (res && res.ok && res.ficha) {
+          msg.textContent = '¡Listo!';
+          sub.textContent = 'Descargamos tu formulario junto con la ficha de datos del alumno/a. Solo falta imprimirlo y firmarlo.';
+        } else if (res && res.ok) {
+          msg.textContent = 'Descarga incompleta';
+          sub.textContent = 'Se descargó la planilla de inscripción, pero no se pudo incluir la ficha de datos. Avisá a la escuela.';
+        } else {
+          msg.textContent = 'No pudimos generar el formulario';
+          sub.textContent = 'Intentá de nuevo en unos minutos o comunicate con la escuela.';
+        }
       } else {
         document.getElementById('autoSub').textContent = 'No se encontró el formulario. Contactá a la escuela.';
       }
