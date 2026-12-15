@@ -241,6 +241,7 @@
         </select>
         <button class="btn-primary" id="btnRefresh">↺ Actualizar</button>
         <button class="btn-acento" id="btnExcelExport">📥 Excel</button>
+        <button class="btn-primary" id="btnReabrirTodas" style="background:#6c757d" title="Vuelve a dejar como pendientes las inscripciones procesadas que muestra la lista">↩ Reabrir todas</button>
       </div>
 
       <!-- TABLA -->
@@ -279,6 +280,7 @@
     <div class="modal-body" id="modalBody"></div>
     <div class="modal-footer">
       <button class="btn-ver" id="modalBtnProcesada">✓ Marcar como procesada</button>
+      <button class="btn-ver" id="modalBtnReabrir" style="display:none" title="Vuelve a dejarla pendiente para que la familia pueda modificarla">↩ Reabrir</button>
       <button class="btn-pdf" id="modalBtnPDF">⬇ Descargar PDF</button>
     </div>
   </div>
@@ -288,7 +290,7 @@
 
 <script type="module">
 import { initializeApp }           from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-import { getFirestore, collection, getDocs, doc, updateDoc, deleteDoc, setDoc, getDoc, query, orderBy }
+import { getFirestore, collection, getDocs, doc, updateDoc, deleteDoc, setDoc, getDoc, query, orderBy, writeBatch }
                                    from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 import { getAuth, signInWithPopup, GoogleAuthProvider, signOut, onAuthStateChanged }
                                    from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
@@ -393,19 +395,23 @@ function poblarFiltroCiclo() {
 }
 
 // ── TABLA ─────────────────────────────────────────────────────
-function renderTabla() {
+// Inscripciones que muestra la lista con los filtros actuales
+function filtrarInscripciones() {
   const texto  = document.getElementById('filtroTexto').value.toLowerCase();
   const estado = document.getElementById('filtroEstado').value;
   const turno  = document.getElementById('filtroTurno').value;
   const ciclo  = document.getElementById('filtroCiclo').value;
-
-  const filtrados = inscripciones.filter(i => {
+  return inscripciones.filter(i => {
     const match  = !texto  || `${i.apellido} ${i.nombre} ${i.numeroDni}`.toLowerCase().includes(texto);
     const matchE = !estado || i.estado === estado;
     const matchT = !turno  || i.turno === turno;
     const matchC = !ciclo  || i.cicloLectivo === ciclo;
     return match && matchE && matchT && matchC;
   });
+}
+
+function renderTabla() {
+  const filtrados = filtrarInscripciones();
 
   const tbody = document.getElementById('tablaBody');
   const empty = document.getElementById('emptyState');
@@ -579,6 +585,8 @@ window.verDetalle = (id) => {
 
   document.getElementById('modalBtnProcesada').style.display =
     ins.estado === 'procesada' ? 'none' : 'block';
+  document.getElementById('modalBtnReabrir').style.display =
+    ins.estado === 'procesada' ? 'block' : 'none';
   document.getElementById('modalOverlay').classList.add('open');
 };
 
@@ -599,6 +607,54 @@ document.getElementById('modalBtnProcesada').addEventListener('click', async () 
   actualizarStats(); renderTabla();
   document.getElementById('modalOverlay').classList.remove('open');
   showToast('Inscripción marcada como procesada ✓', 'ok');
+});
+
+// ── REABRIR (volver a 'pendiente' para que la familia pueda modificar) ──
+document.getElementById('modalBtnReabrir').addEventListener('click', async () => {
+  if (!docSeleccionado) return;
+  const nombre = `${docSeleccionado.apellido || ''} ${docSeleccionado.nombre || ''}`.trim();
+  if (!confirm(`¿Reabrir la inscripción de ${nombre}?\n\nVuelve a quedar pendiente y la familia podrá modificarla con su clave.`)) return;
+  try {
+    await updateDoc(doc(db, 'inscripciones', docSeleccionado.id), { estado: 'pendiente' });
+    docSeleccionado.estado = 'pendiente';
+    const ins = inscripciones.find(i => i.id === docSeleccionado.id);
+    if (ins) ins.estado = 'pendiente';
+    actualizarStats(); renderTabla();
+    document.getElementById('modalOverlay').classList.remove('open');
+    showToast('Inscripción reabierta ✓', 'ok');
+  } catch (e) {
+    console.error(e);
+    showToast('Error al reabrir: ' + (e.code || e.message), 'error');
+  }
+});
+
+// Reabre las procesadas que muestra la lista (respeta los filtros actuales), de a 400 por lote
+document.getElementById('btnReabrirTodas').addEventListener('click', async () => {
+  const objetivo = filtrarInscripciones().filter(i => i.estado === 'procesada');
+  if (!objetivo.length) { alert('No hay inscripciones procesadas en la lista actual.'); return; }
+  const hayFiltros = ['filtroTexto','filtroEstado','filtroTurno','filtroCiclo']
+    .some(id => document.getElementById(id).value);
+  if (!confirm(
+    `Se van a reabrir ${objetivo.length} inscripción(es) procesada(s)` +
+    (hayFiltros ? ' (solo las que muestra la lista con los filtros actuales)' : ' (todas)') + `.\n\n` +
+    `Van a quedar pendientes y las familias podrán modificarlas con su clave.\n¿Continuar?`)) return;
+  const btn = document.getElementById('btnReabrirTodas');
+  btn.disabled = true;
+  try {
+    for (let k = 0; k < objetivo.length; k += 400) {
+      const lote = writeBatch(db);
+      objetivo.slice(k, k + 400).forEach(i => lote.update(doc(db, 'inscripciones', i.id), { estado: 'pendiente' }));
+      await lote.commit();
+    }
+    objetivo.forEach(i => { i.estado = 'pendiente'; });
+    actualizarStats(); renderTabla();
+    showToast(`${objetivo.length} inscripción(es) reabierta(s) ✓`, 'ok');
+  } catch (e) {
+    console.error(e);
+    showToast('Error al reabrir: ' + (e.code || e.message) + '. Pudo quedar a medias: tocá ↺ Actualizar para ver el estado real.', 'error');
+  } finally {
+    btn.disabled = false;
+  }
 });
 
 document.getElementById('modalBtnPDF').addEventListener('click', () => {
