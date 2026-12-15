@@ -431,6 +431,7 @@ function renderTabla() {
       <td><div class="td-actions">
         <button class="btn-ver btn-sm" onclick="verDetalle('${i.id}')">👁 Ver</button>
         <button class="btn-pdf btn-sm" id="pdfbtn_${i.id}" onclick="generarPDF('${i.id}')">⬇ PDF</button>
+        <button class="btn-sm" title="Asignar nueva clave de acceso a la familia" style="background:#f39c12;color:#fff;border:none;border-radius:5px;padding:6px 10px;cursor:pointer;font-size:.8rem;" onclick="nuevaClave('${i.id}')">🔑</button>
         <button class="btn-sm" style="background:#e74c3c;color:#fff;border:none;border-radius:5px;padding:6px 10px;cursor:pointer;font-size:.8rem;" onclick="borrarInscripcion('${i.id}', '${i.apellido} ${i.nombre}')">🗑</button>
       </div></td>
     </tr>`;
@@ -984,8 +985,9 @@ const FICHA_PDF = 'FICHA_DATOS_DEL_ALUMNO_2027_SECUNDARIO.pdf';
 
 async function loadFichaPDF() {
   const base = window.location.href.replace(/\/[^\/]*$/, '/');
-  // Prueba el nombre con guiones bajos y, si no está, el mismo con espacios
-  const nombres = [FICHA_PDF, FICHA_PDF.replace(/_/g, ' ')];
+  // Prueba el nombre correcto y las variantes más comunes al subir el archivo
+  // (con espacios, o con la extensión duplicada ".pdf.pdf").
+  const nombres = [FICHA_PDF, FICHA_PDF + '.pdf', FICHA_PDF.replace(/_/g, ' '), FICHA_PDF.replace(/_/g, ' ') + '.pdf'];
   const fallos = [];
   for (const n of nombres) {
     try {
@@ -1179,7 +1181,7 @@ window.generarPDF = async (id) => {
   if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner"></span>'; }
   if (modalBtn) { modalBtn.disabled = true; modalBtn.textContent = 'Generando...'; }
 
-  let fichaOk = false;
+  let fichaOk = false, fichaErr = '';
   try {
     const [PDFLib, templateBytes] = await Promise.all([loadPdfLib(), loadTemplatePDF()]);
     const { PDFDocument } = PDFLib;
@@ -1336,6 +1338,7 @@ window.generarPDF = async (id) => {
       fichaOk = true;
     } catch (eFicha) {
       console.error('No se pudo agregar la ficha de datos:', eFicha);
+      fichaErr = String((eFicha && eFicha.message) || eFicha).slice(0, 220);
     }
 
     const pdfBytes = await pdfDoc.save();
@@ -1347,7 +1350,7 @@ window.generarPDF = async (id) => {
     a.click();
     URL.revokeObjectURL(url);
     if (fichaOk) showToast('PDF descargado (inscripción + ficha de datos) ✓', 'ok');
-    else showToast('PDF descargado, pero SIN la ficha de datos (revisá que el archivo ' + FICHA_PDF + ' esté junto al index.html)', 'error');
+    else showToast('PDF descargado, pero SIN la ficha de datos. Motivo: ' + fichaErr, 'error');
     return { ok: true, ficha: fichaOk };
   } catch(e) {
     console.error(e);
@@ -1391,6 +1394,66 @@ window.borrarInscripcion = async (id, nombre) => {
   } catch(e) {
     showToast('Error al eliminar. Intentá de nuevo.', 'error');
     console.error(e);
+  }
+};
+
+// ── NUEVA CLAVE DE ACCESO PARA LA FAMILIA ─────────────────────
+// El acceso de la familia es un SHA-256 de DNI + fecha de nacimiento + clave (igual que en formulario.html).
+// Si la familia pierde la clave, o el registro es anterior a las claves, se le asigna una nueva:
+// se crea el registro con el acceso nuevo y se borra el anterior.
+const normDniClave = x => String(x || '').replace(/[^0-9A-Za-z]/g, '').toUpperCase();
+async function idPorClave(dni, fechaNac, clave) {
+  const txt = ['inscripciones-pm', normDniClave(dni), String(fechaNac || '').trim(), String(clave || '').trim().toLowerCase()].join('|');
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(txt));
+  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+function claveSugerida() {
+  const abc = 'abcdefghjkmnpqrstuvwxyz23456789';     // sin letras/números que se confunden
+  const r = crypto.getRandomValues(new Uint8Array(6));
+  return [...r].map(x => abc[x % abc.length]).join('');
+}
+
+window.nuevaClave = async (id) => {
+  const ins = inscripciones.find(i => i.id === id);
+  if (!ins) return;
+  const nombre = `${ins.apellido || ''} ${ins.nombre || ''}`.trim();
+  const dni = normDniClave(ins.numeroDni || ins.nroDocExt);
+  const fecha = String(ins.fechaNac || '').trim();
+  if (dni.length < 5 || !fecha) {
+    alert('Esta inscripción no tiene DNI o fecha de nacimiento cargados, así que no se le puede asignar clave.');
+    return;
+  }
+  const ingresada = prompt(
+    `Nueva clave de acceso para ${nombre}.\n\n` +
+    `Debe tener entre 4 y 20 caracteres. Después se la pasás a la familia: con el DNI y la fecha de nacimiento del/la estudiante podrán entrar a modificar el formulario.\n\n` +
+    `Podés usar la sugerida o escribir otra:`, claveSugerida());
+  if (ingresada === null) return;
+  const clave = ingresada.trim();
+  if (clave.length < 4 || clave.length > 20) { alert('La clave debe tener entre 4 y 20 caracteres.'); return; }
+  if (!confirm(`Se va a cambiar el acceso de la inscripción de ${nombre}.\n\nEl link de descarga anterior de esta inscripción dejará de funcionar.\n¿Continuar?`)) return;
+
+  try {
+    const nuevoId = await idPorClave(dni, fecha, clave);
+    if (nuevoId === id) { alert('Esa ya es la clave actual de esta inscripción.'); return; }
+    const existente = await getDoc(doc(db, 'inscripciones', nuevoId));
+    if (existente.exists()) { alert('Ya existe otra inscripción con ese DNI, fecha de nacimiento y esa clave. Elegí otra clave.'); return; }
+
+    const { id: _omitido, ...datos } = ins;               // el id no es un dato del registro
+    await setDoc(doc(db, 'inscripciones', nuevoId), datos);
+    try {
+      await deleteDoc(doc(db, 'inscripciones', id));
+    } catch (eDel) {
+      console.error(eDel);
+      alert('Se creó el acceso nuevo, pero no se pudo borrar el registro anterior. Va a aparecer duplicado en la lista: borralo a mano.');
+    }
+    inscripciones = inscripciones.map(i => i.id === id ? { id: nuevoId, ...datos } : i);
+    actualizarStats();
+    renderTabla();
+    try { await navigator.clipboard.writeText(clave); } catch (eCopia) { /* sin portapapeles */ }
+    alert(`Listo. La clave nueva de ${nombre} es:\n\n${clave}\n\nPasásela a la familia (ya quedó copiada en el portapapeles). Para entrar necesitan además el DNI y la fecha de nacimiento del/la estudiante.`);
+  } catch (e) {
+    console.error(e);
+    showToast('Error al asignar la clave: ' + (e.code || e.message), 'error');
   }
 };
 
