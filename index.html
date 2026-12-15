@@ -984,9 +984,17 @@ const FICHA_PDF = 'FICHA_DATOS_DEL_ALUMNO_2027_SECUNDARIO.pdf';
 
 async function loadFichaPDF() {
   const base = window.location.href.replace(/\/[^\/]*$/, '/');
-  const res = await fetch(base + FICHA_PDF);
-  if (!res.ok) throw new Error('No se pudo cargar la ficha de datos (' + FICHA_PDF + ')');
-  return await res.arrayBuffer();
+  // Prueba el nombre con guiones bajos y, si no está, el mismo con espacios
+  const nombres = [FICHA_PDF, FICHA_PDF.replace(/_/g, ' ')];
+  const fallos = [];
+  for (const n of nombres) {
+    try {
+      const res = await fetch(base + encodeURIComponent(n));
+      if (res.ok) return await res.arrayBuffer();
+      fallos.push('HTTP ' + res.status + ' ' + base + n);
+    } catch (e) { fallos.push(String(e.message || e) + ' ' + base + n); }
+  }
+  throw new Error('No se pudo cargar la ficha de datos: ' + fallos.join(' | '));
 }
 
 // Ciclo lectivo a imprimir en la ficha: el ciclo activo del panel; si no se puede leer, el del registro.
